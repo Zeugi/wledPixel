@@ -188,6 +188,22 @@ def test_mqtt_power(
     print("[PASS] MQTT power command and restoration")
 
 
+def reported_chip(payload: dict[str, Any]) -> str:
+    platform = payload.get("platform")
+    chip = payload.get("chip", platform)
+    check(chip in ("ESP8266", "ESP32", "ESP32-S3"), "unknown chip")
+    check(platform == chip or (platform, chip) == ("ESP32", "ESP32-S3"),
+          "inconsistent platform and chip")
+    return chip
+
+
+def check_zone_chip(zone_settings: dict[str, Any], chip: str) -> None:
+    zone_chip = reported_chip(zone_settings)
+    # Older XIAO builds report only the ESP32 family in the zone endpoint.
+    legacy_xiao = "chip" not in zone_settings and (zone_chip, chip) == ("ESP32", "ESP32-S3")
+    check(zone_chip == chip or legacy_xiao, "API chip mismatch")
+
+
 def run(args: argparse.Namespace) -> None:
     api = DeviceApi(args.host, args.timeout)
     print(f"[HIL] Device: {api.base_url}")
@@ -195,16 +211,16 @@ def run(args: argparse.Namespace) -> None:
     status = api.get("/api/hil/status")
     check(status.get("hil") is True, "device is not running a HIL build")
     check(status.get("build") == "WLEDPIXEL_HIL_TEST", "HIL build marker mismatch")
-    check(status.get("platform") in ("ESP8266", "ESP32", "ESP32-S3"), "unknown platform")
+    chip = reported_chip(status)
     if args.platform:
-        check(status.get("platform") == args.platform, "unexpected device platform")
-    if status["platform"] == "ESP32-S3":
+        check(chip == args.platform, "unexpected device chip")
+    if chip == "ESP32-S3":
         check(status.get("intensity") in range(1, 7), "S3 brightness out of range")
     check(status.get("wifiConnected") is True, "device does not report Wi-Fi connected")
     check(isinstance(status.get("heap"), int) and status["heap"] > 0, "invalid heap")
     check(status.get("displayColumns", 0) > 0, "display driver has no columns")
     print(
-        f"[PASS] HIL identity: {status['platform']} {status.get('firmware', '')}, "
+        f"[PASS] HIL identity: {chip} {status.get('firmware', '')}, "
         f"IP {status.get('ip', '?')}"
     )
 
@@ -213,7 +229,7 @@ def run(args: argparse.Namespace) -> None:
     print(f"[PASS] diagnostics API: heap={diagnostics['heap']}")
 
     zone_settings = api.get("/api/zone-settings")
-    check(zone_settings.get("platform") == status["platform"], "API platform mismatch")
+    check_zone_chip(zone_settings, chip)
     check(zone_settings.get("zoneNumbers") == status["zoneCount"], "zone count mismatch")
     mqtt_prefix = zone_settings.get("mqttDevicePrefix")
     check(isinstance(mqtt_prefix, str) and mqtt_prefix, "MQTT prefix is missing")
@@ -251,7 +267,7 @@ def run(args: argparse.Namespace) -> None:
         if not args.skip_display:
             settle = args.pattern_settle
             if settle is None:
-                settle = 1.8 if status["platform"] == "ESP8266" else 0.2
+                settle = 1.8 if chip == "ESP8266" else 0.2
 
             for pattern in ("checker", "diagonal"):
                 response = api.post(

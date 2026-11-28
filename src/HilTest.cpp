@@ -254,10 +254,9 @@ void setupHilTestRoutes() {
               char body[512];
               const String ip = WiFi.localIP().toString();
 #if defined(ESP8266)
-              const char *platform = WLED_PLATFORM_NAME;
               snprintf(
                   body, sizeof(body),
-                  "{\"hil\":true,\"build\":\"%s\",\"platform\":\"%s\","
+                  "{\"hil\":true,\"build\":\"%s\",\"platform\":\"%s\",\"chip\":\"%s\","
                   "\"firmware\":\"%s\",\"uptimeMs\":%lu,\"heap\":%u,"
                   "\"maxBlock\":%u,\"fragmentation\":%u,"
                   "\"wifiConnected\":%s,\"ip\":\"%s\",\"mqttEnabled\":%s,"
@@ -266,7 +265,7 @@ void setupHilTestRoutes() {
                   "\"displayColumns\":%u,\"bootComplete\":%s,"
                   "\"pattern\":\"%s\",\"patternHold\":%s,"
                   "\"patternPending\":%s}",
-                  kHilBuildMarker, platform, firmwareVer, millis(),
+                  kHilBuildMarker, WLED_PLATFORM_NAME, WLED_PLATFORM_NAME, firmwareVer, millis(),
                   ESP.getFreeHeap(), ESP.getMaxFreeBlockSize(),
                   ESP.getHeapFragmentation(),
                   WiFi.status() == WL_CONNECTED ? "true" : "false", ip.c_str(),
@@ -279,10 +278,9 @@ void setupHilTestRoutes() {
                   holdActive ? "true" : "false",
                   patternPending ? "true" : "false");
 #else
-              const char *platform = WLED_PLATFORM_NAME;
               snprintf(
                   body, sizeof(body),
-                  "{\"hil\":true,\"build\":\"%s\",\"platform\":\"%s\","
+                  "{\"hil\":true,\"build\":\"%s\",\"platform\":\"%s\",\"chip\":\"%s\","
                   "\"firmware\":\"%s\",\"uptimeMs\":%lu,\"heap\":%u,"
                   "\"wifiConnected\":%s,\"ip\":\"%s\",\"mqttEnabled\":%s,"
                   "\"mqttConnected\":%s,\"power\":%s,\"intensity\":%u,"
@@ -290,7 +288,7 @@ void setupHilTestRoutes() {
                   "\"displayColumns\":%u,\"bootComplete\":%s,"
                   "\"pattern\":\"%s\",\"patternHold\":%s,"
                   "\"patternPending\":%s}",
-                  kHilBuildMarker, platform, firmwareVer, millis(),
+                  kHilBuildMarker, WLED_PLATFORM_NAME, WLED_PLATFORM_NAME, firmwareVer, millis(),
                   ESP.getFreeHeap(),
                   WiFi.status() == WL_CONNECTED ? "true" : "false", ip.c_str(),
                   mqttEnable ? "true" : "false",

@@ -655,6 +655,7 @@ void writeServiceSettingsJson(Print &out, const WebRuntimeSnapshot &runtime) {
   out.print('{');
   writeJsonStringField(out, F("deviceName"), shortMACaddr, first);
   writeJsonCStringField(out, F("platform"), WLED_PLATFORM_NAME, first);
+  writeJsonCStringField(out, F("chip"), WLED_PLATFORM_NAME, first);
   writeJsonCStringField(out, F("firmwareVer"), firmwareVer, first);
   writeJsonBoolField(out, F("disableServiceMessages"), disableServiceMessages,
                      first);
@@ -2130,6 +2131,7 @@ void setupWebRoutes() {
 #else
           writeJsonCStringField(out, F("platform"), "Unknown", first);
 #endif
+          writeJsonCStringField(out, F("chip"), WLED_PLATFORM_NAME, first);
           writeJsonCStringField(out, F("firmwareVer"), firmwareVer, first);
           writeJsonNumberField(out, F("zoneNumbers"), zoneNumbers, first);
           writeJsonNumberField(out, F("intensity"), intensity + 1, first);
