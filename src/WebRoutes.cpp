@@ -7,6 +7,7 @@
 #include "Scheduler.h"
 #include "ProfileJson.h"
 #include "ProfileRecordStore.h"
+#include "RuntimeDiagnostics.h"
 #include "WebPriority.h"
 #include "BackupStream.h"
 #include <cstdio>
@@ -1499,19 +1500,23 @@ void setupWebRoutes() {
 
   server.on("/api/diagnostics", HTTP_GET,
             [](AsyncWebServerRequest *request) {
-              char body[512];
+              char body[640];
+              const int prefixSize = formatRuntimeMemoryPrefix(body, sizeof(body));
+              if (prefixSize < 0 || static_cast<size_t>(prefixSize) >= sizeof(body)) {
+                request->send(500, "application/json", "{\"error\":\"diagnostics unavailable\"}");
+                return;
+              }
+              char *fields = body + prefixSize;
+              const size_t remaining = sizeof(body) - prefixSize;
 #if defined(ESP8266)
-              uint32_t dramFree, dramBlock;
               uint8_t dramFragmentation;
               {
                 HeapSelectDram heap;
-                dramFree = ESP.getFreeHeap();
-                dramBlock = ESP.getMaxFreeBlockSize();
                 dramFragmentation = ESP.getHeapFragmentation();
               }
               const auto iram = secondaryNetworkHeap();
-              snprintf_P(body, sizeof(body),
-                       PSTR("{\"heap\":%u,\"maxBlock\":%u,\"fragmentation\":%u,"
+              const int suffixSize = snprintf_P(fields, remaining,
+                       PSTR(",\"fragmentation\":%u,"
                        "\"webRequests\":%u,\"apiRequests\":%u,"
                        "\"webPriority\":%s,\"httpsActive\":%s,"
                        "\"httpsAbortRequested\":%s,\"resetCode\":%u,"
@@ -1519,7 +1524,7 @@ void setupWebRoutes() {
                        "\"displayFlip\":%s,\"displayFlipApplied\":%s,\"displayModules\":%u,"
                        "\"iramHeap\":%u,\"iramMaxBlock\":%u,"
                        "\"owmUpdates\":%lu,\"owmLastSuccessMs\":%lu}"),
-                       dramFree, dramBlock, dramFragmentation,
+                       dramFragmentation,
                        webPriorityActiveRequestCount(),
                        webPriorityActiveApiCount(),
                        webPriorityIsActive(millis()) ? "true" : "false",
@@ -1536,13 +1541,13 @@ void setupWebRoutes() {
               const String sketchMd5 = ESP.getSketchMD5();
               Preferences storageStats;
               const unsigned nvsFreeEntries = storageStats.freeEntries();
-              snprintf_P(body, sizeof(body),
-                       PSTR("{\"heap\":%u,\"webPriority\":false,"
+              const int suffixSize = snprintf_P(fields, remaining,
+                       PSTR(",\"webPriority\":false,"
                        "\"httpsActive\":%s,\"uptimeMs\":%lu,\"bootComplete\":%s,"
                        "\"displayFlip\":%s,\"displayFlipApplied\":%s,\"displayModules\":%u,"
                        "\"sketchMD5\":\"%s\",\"nvsFreeEntries\":%u,"
                        "\"owmUpdates\":%lu,\"owmLastSuccessMs\":%lu}"),
-                       ESP.getFreeHeap(), isFetchingHttps ? "true" : "false", millis(),
+                       isFetchingHttps ? "true" : "false", millis(),
                        allTestsFinish && !initConfig ? "true" : "false",
                        displayFlip ? "true" : "false",
                        displayRotation::flipped ? "true" : "false",
@@ -1550,6 +1555,10 @@ void setupWebRoutes() {
                        static_cast<unsigned long>(owmSuccessfulUpdates()),
                        static_cast<unsigned long>(owmLastSuccessMillis()));
 #endif
+              if (suffixSize < 0 || static_cast<size_t>(suffixSize) >= remaining) {
+                request->send(500, "application/json", "{\"error\":\"diagnostics unavailable\"}");
+                return;
+              }
               AsyncWebServerResponse *response =
                   request->beginResponse(200, "application/json", body);
               addApiResponseHeaders(response);

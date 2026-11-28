@@ -8,6 +8,7 @@
 #include "DisplaySnapshot.h"
 #include "HilTest.h"
 #include "MqttHandler.h"
+#include "RuntimeDiagnostics.h"
 #include "Scheduler.h"
 #include "WebPriority.h"
 #include "WebRoutes.h"
@@ -29,6 +30,11 @@ void setup() {
 #if defined(ESP8266)
   Serial.printf_P(PSTR("Reset reason: %s\n"), ESP.getResetReason().c_str());
 #endif
+
+  char memory[kRuntimeMemoryPrefixSize];
+  const int memoryLength = formatRuntimeMemoryPrefix(memory, sizeof(memory));
+  if (memoryLength >= 0 && static_cast<size_t>(memoryLength) < sizeof(memory))
+    Serial.printf_P(PSTR("Memory diagnostics %s}\n"), memory);
 
   initDisplay();
 
