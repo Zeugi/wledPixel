@@ -84,24 +84,33 @@ from patch_display_driver import patched_driver
 (build / 'MD_MAX72xx.cpp').write_text(patched_driver(
     (source / 'MD_MAX72xx.cpp').read_text(), project / 'src/DisplayRotation.h'))
 PY
-  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-cpp -Wno-expansion-to-defined \
-    -fsanitize=address,undefined -fno-omit-frame-pointer \
-    -I"$project_dir/test/native/display_stubs" -I"$project_dir/src" -I"$matrix_src" \
-    "$project_dir/test/native/test_display_rotation.cpp" \
-    "$build_dir/MD_MAX72xx.cpp" "$matrix_src/MD_MAX72xx_buf.cpp" \
-    "$matrix_src/MD_MAX72xx_pix.cpp" "$matrix_src/MD_MAX72xx_font.cpp" \
-    -o "$build_dir/display_tests"
-  "$build_dir/display_tests"
+  local board board_flags=()
+  for board in legacy xiao_esp32s3; do
+    board_flags=()
+    if [[ "$board" == xiao_esp32s3 ]]; then
+      board_flags=(-DARDUINO_XIAO_ESP32S3)
+    fi
+    "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-cpp -Wno-expansion-to-defined \
+      -fsanitize=address,undefined -fno-omit-frame-pointer \
+      "${board_flags[@]}" \
+      -I"$project_dir/test/native/display_stubs" -I"$project_dir/src" -I"$matrix_src" \
+      "$project_dir/test/native/test_display_rotation.cpp" \
+      "$build_dir/MD_MAX72xx.cpp" "$matrix_src/MD_MAX72xx_buf.cpp" "$matrix_src/MD_MAX72xx_pix.cpp" \
+      "$matrix_src/MD_MAX72xx_font.cpp" \
+      -o "$build_dir/display_tests"
+    echo "Testing display driver with board policy: $board"
+    "$build_dir/display_tests"
+  done
 
   python3 -m unittest discover -s "$project_dir/test/python" -v
 }
 
 run_firmware_builds() {
-  (cd "$project_dir" && pio run -e esp32 -e d1_mini)
+  (cd "$project_dir" && pio run -e esp32 -e d1_mini -e xiao_esp32s3)
 }
 
 run_hil_firmware_builds() {
-  (cd "$project_dir" && pio run -e esp32_hil -e d1_mini_hil)
+  (cd "$project_dir" && pio run -e esp32_hil -e d1_mini_hil -e xiao_esp32s3_hil)
 }
 
 case "$mode" in

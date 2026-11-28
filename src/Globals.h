@@ -55,21 +55,7 @@
 #include "wledFont.h"
 #include "zoneSettingsPage.h"
 
-// ─── Pin Definitions
-// ───────────────────────────────────────────────────────────
-#if defined(ESP8266)
-const int oneWireBus = D4;
-#define DATA_PIN D7
-#define CS_PIN D6
-#define CLK_PIN D5
-#elif defined(ESP32)
-const int oneWireBus = 4;
-#define DATA_PIN 23
-#define CS_PIN 5
-#define CLK_PIN 18
-#else
-#error "This ain't a ESP8266 or ESP32!"
-#endif
+#include "BoardConfig.h"
 
 // ─── Display Hardware
 // ──────────────────────────────────────────────────────────

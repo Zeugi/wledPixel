@@ -618,7 +618,8 @@ void readConfig(const char *groupName, uint8_t n) {
   }
 
   if (strcmp(groupName, "intensity") == 0) {
-    intensity = preferences.getUChar("intensity", intensity);
+    intensity = boardDisplay::limitIntensity(
+        preferences.getUChar("intensity", intensity));
   }
 
   if (strcmp(groupName, "stockSettings") == 0) {

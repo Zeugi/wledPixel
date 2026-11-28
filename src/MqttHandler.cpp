@@ -158,7 +158,11 @@ void MQTTPublishHADiscovry(const String &zone, const String &device_type) {
       root["bri_stat_t"] = "wledPixel-" + shortMACaddr + "/state";
       root["bri_val_tpl"] = "{{ value_json['brightness'] }}";
       root["bri_cmd_t"] = "wledPixel-" + shortMACaddr + "/intensity";
+#if defined(WLED_XIAO_SAFE_DISPLAY)
+      root["bri_scl"] = boardDisplay::maxIntensity + 1;
+#else
       root["bri_scl"] = 16;
+#endif
       root["stat_t"] = "wledPixel-" + shortMACaddr + "/state";
       root["stat_val_tpl"] = "{{ 'ON' if value_json.power else 'OFF' }}";
       root["json_attr_t"] = "wledPixel-" + shortMACaddr + "/state";
@@ -472,7 +476,7 @@ void MQTTCallback(char *topic, byte *payload, int length) {
     if (mqttPayloadIsUnsignedInt(payloadBuf)) {
       int level = atoi(payloadBuf);
       if (level > 0) {
-        intensity = level - 1;
+        intensity = boardDisplay::limitIntensity(level - 1);
         P.setIntensity(intensity);
         queueConfigSave("intensity", 99);
         if (!power) {

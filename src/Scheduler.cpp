@@ -417,7 +417,7 @@ void schedulerApplyProfile(uint8_t idx) {
 
   // ── Intensity ──
   if (p.intensity > 0 && p.intensity <= 16) {
-    intensity = p.intensity - 1;
+    intensity = boardDisplay::limitIntensity(p.intensity - 1);
     P.setIntensity(intensity);
     queueConfigSave("intensity", 0);
   }

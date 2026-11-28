@@ -18,6 +18,8 @@ namespace displayTest {
 inline std::vector<uint8_t> packet;
 inline uint8_t registers[16][16] = {};
 inline unsigned transactions = 0;
+inline uint8_t highestIntensity = 0;
+inline bool hardwareTestEnabled = false;
 inline void receiveByte(uint8_t value) { packet.push_back(value); }
 }
 
@@ -29,8 +31,14 @@ inline void digitalWrite(int, int value) {
     const auto &packet = displayTest::packet;
     for (size_t device = 0; device < packet.size() / 2; ++device) {
       const size_t offset = packet.size() - (device + 1) * 2;
-      if (packet[offset] != 0)
-        displayTest::registers[device][packet[offset]] = packet[offset + 1];
+      const uint8_t reg = packet[offset];
+      const uint8_t data = packet[offset + 1];
+      if (reg != 0)
+        displayTest::registers[device][reg] = data;
+      if (reg == 10 && data > displayTest::highestIntensity)
+        displayTest::highestIntensity = data;
+      if (reg == 15 && data != 0)
+        displayTest::hardwareTestEnabled = true;
     }
     ++displayTest::transactions;
   }

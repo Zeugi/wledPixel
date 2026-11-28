@@ -195,9 +195,11 @@ def run(args: argparse.Namespace) -> None:
     status = api.get("/api/hil/status")
     check(status.get("hil") is True, "device is not running a HIL build")
     check(status.get("build") == "WLEDPIXEL_HIL_TEST", "HIL build marker mismatch")
-    check(status.get("platform") in ("ESP8266", "ESP32"), "unknown platform")
+    check(status.get("platform") in ("ESP8266", "ESP32", "ESP32-S3"), "unknown platform")
     if args.platform:
         check(status.get("platform") == args.platform, "unexpected device platform")
+    if status["platform"] == "ESP32-S3":
+        check(status.get("intensity") in range(1, 7), "S3 brightness out of range")
     check(status.get("wifiConnected") is True, "device does not report Wi-Fi connected")
     check(isinstance(status.get("heap"), int) and status["heap"] > 0, "invalid heap")
     check(status.get("displayColumns", 0) > 0, "display driver has no columns")
@@ -286,7 +288,7 @@ def parse_args() -> argparse.Namespace:
         description="Run local Wi-Fi HIL tests against WLED Pixel HIL firmware"
     )
     parser.add_argument("--host", required=True, help="device IP, hostname, or base URL")
-    parser.add_argument("--platform", choices=("ESP8266", "ESP32"))
+    parser.add_argument("--platform", choices=("ESP8266", "ESP32", "ESP32-S3"))
     parser.add_argument("--timeout", type=float, default=5.0)
     parser.add_argument(
         "--requests", type=int, default=5, help="number of repeated status requests"

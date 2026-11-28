@@ -130,6 +130,8 @@ CHIP_OUTPUT=$(esptool --port "$DEVICE" chip_id 2>&1 || true)
 if [[ "$CHIP_OUTPUT" == *ESP8266* ]]; then
     CHIP="ESP8266"
     CHIP_ARG="esp8266"
+elif [[ "$CHIP_OUTPUT" == *ESP32-S3* ]]; then
+    die "ESP32-S3 is not supported by this legacy flash menu"
 elif [[ "$CHIP_OUTPUT" == *ESP32* ]]; then
     CHIP="ESP32"
     CHIP_ARG="esp32"

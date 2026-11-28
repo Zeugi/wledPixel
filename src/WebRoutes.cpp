@@ -654,13 +654,7 @@ void writeServiceSettingsJson(Print &out, const WebRuntimeSnapshot &runtime) {
   bool first = true;
   out.print('{');
   writeJsonStringField(out, F("deviceName"), shortMACaddr, first);
-#if defined(ESP32)
-  writeJsonCStringField(out, F("platform"), "ESP32", first);
-#elif defined(ESP8266)
-  writeJsonCStringField(out, F("platform"), "ESP8266", first);
-#else
-  writeJsonCStringField(out, F("platform"), "Unknown", first);
-#endif
+  writeJsonCStringField(out, F("platform"), WLED_PLATFORM_NAME, first);
   writeJsonCStringField(out, F("firmwareVer"), firmwareVer, first);
   writeJsonBoolField(out, F("disableServiceMessages"), disableServiceMessages,
                      first);
@@ -1128,7 +1122,12 @@ void applyRestoreScalarSettings(const JsonDocument &doc) {
       parsedZoneCount = kZoneCapacity;
     zoneNumbers = static_cast<uint8_t>(parsedZoneCount);
   }
+#if defined(WLED_XIAO_SAFE_DISPLAY)
+  if (doc.containsKey("intensity"))
+    intensity = boardDisplay::limitIntensity(doc["intensity"].as<long>());
+#else
   assignIfPresent(doc, "intensity", intensity);
+#endif
 
   assignIfPresent(doc, "mqttEnable", mqttEnable);
   assignIfPresent(doc, "mqttServerAddress", mqttServerAddress);
@@ -2245,6 +2244,12 @@ void setupWebRoutes() {
         request->send(response);
       });
 
+#if defined(WLED_OTA_DISABLED)
+  server.on("/api/ota", HTTP_POST, [](AsyncWebServerRequest *request) {
+    request->send(403, "application/json",
+                  "{\"status\":\"error\",\"msg\":\"OTA disabled for ESP32-S3\"}");
+  });
+#else
   // ─── OTA Firmware Upload ──────────────────────────────────────────────────
   server.on(
       "/api/ota", HTTP_POST,
@@ -2357,7 +2362,33 @@ void setupWebRoutes() {
           wrongMarkerBuf[i] = wrongMarkerEnc[i] ^ 0x5A;
         wrongMarkerBuf[wrongMarkerLen] = '\0';
         const char *wrongMarker = wrongMarkerBuf;
-        const size_t overlapSize = wrongMarkerLen - 1; // max 30 bytes
+#if defined(ESP32)
+        // Keep the rejected S3 marker out of classic ESP32 firmware images.
+        static const uint8_t s3MarkerEnc[] = {
+            0x0D, 0x16, 0x1F, 0x1E, 0x0A, 0x13, 0x02, 0x1F,
+            0x16, 0x05, 0x0A, 0x16, 0x1B, 0x0E, 0x1C, 0x15,
+            0x08, 0x17, 0x05, 0x1F, 0x09, 0x0A, 0x69, 0x68, 0x77, 0x09, 0x69};
+        const size_t overlapSize = sizeof(s3MarkerEnc) - 1;
+#else
+        const size_t overlapSize = wrongMarkerLen - 1;
+#endif
+        auto findWrongPlatform = [&](const uint8_t *bytes, size_t length) -> const char * {
+          for (size_t i = 0; i + wrongMarkerLen <= length; ++i) {
+            if (memcmp(bytes + i, wrongMarker, wrongMarkerLen) == 0)
+              return wrongPlatform;
+          }
+#if defined(ESP32)
+          for (size_t i = 0; i + sizeof(s3MarkerEnc) <= length; ++i) {
+            size_t j = 0;
+            while (j < sizeof(s3MarkerEnc) &&
+                   (bytes[i + j] ^ 0x5A) == s3MarkerEnc[j])
+              ++j;
+            if (j == sizeof(s3MarkerEnc))
+              return "ESP32-S3";
+          }
+#endif
+          return nullptr;
+        };
 
         if (chunkNum == 0 && index == 0) {
           // Reset ALL OTA state for a fresh upload session.
@@ -2377,6 +2408,7 @@ void setupWebRoutes() {
 
         // Only scan if no mismatch found yet
         if (otaPlatformOk && len > 0) {
+          const char *incompatiblePlatform = nullptr;
           // Build a scan window: [overlap_from_prev_chunk] + [current_data]
           // This catches markers that span two chunks.
           // Use a small stack buffer (overlapSize + len capped) for the join.
@@ -2391,32 +2423,24 @@ void setupWebRoutes() {
             size_t joinLen = otaScanOverlapLen + min(len, overlapSize);
             memcpy(joinBuf, otaScanOverlap, otaScanOverlapLen);
             memcpy(joinBuf + otaScanOverlapLen, data, min(len, overlapSize));
-            for (size_t i = 0; i + wrongMarkerLen <= joinLen; i++) {
-              if (memcmp(joinBuf + i, wrongMarker, wrongMarkerLen) == 0) {
-                otaPlatformOk = false;
-                break;
-              }
-            }
+            incompatiblePlatform = findWrongPlatform(joinBuf, joinLen);
           }
 
-          // Pass 2: scan the current chunk itself
-          if (otaPlatformOk && len >= wrongMarkerLen) {
-            for (size_t i = 0; i <= len - wrongMarkerLen; i++) {
-              if (memcmp(data + i, wrongMarker, wrongMarkerLen) == 0) {
-                otaPlatformOk = false;
-                break;
-              }
-            }
-          }
+          if (!incompatiblePlatform)
+            incompatiblePlatform = findWrongPlatform(data, len);
+          otaPlatformOk = incompatiblePlatform == nullptr;
 
           // Save tail of current chunk as overlap for next chunk
-          size_t newOverlapLen = min(len, overlapSize);
-          memcpy(otaScanOverlap, data + len - newOverlapLen, newOverlapLen);
-          otaScanOverlapLen = newOverlapLen;
+          const size_t currentTail = min(len, overlapSize);
+          const size_t previousTail = min(otaScanOverlapLen, overlapSize - currentTail);
+          memmove(otaScanOverlap, otaScanOverlap + otaScanOverlapLen - previousTail,
+                  previousTail);
+          memcpy(otaScanOverlap + previousTail, data + len - currentTail, currentTail);
+          otaScanOverlapLen = previousTail + currentTail;
 
           if (!otaPlatformOk) {
             Serial.printf_P(PSTR("OTA REJECTED: binary contains '%s' marker, device is %s!\n"),
-                wrongPlatform, deviceName);
+                incompatiblePlatform, deviceName);
             // Abort the Updater so next attempt can call begin() cleanly
             if (globalOtaInProgress) {
 #ifdef ESP32
@@ -2460,6 +2484,8 @@ void setupWebRoutes() {
           otaTotalSize += len;
         }
       });
+
+#endif
 
   // ─── Temperature API ──────────────────────────────────────────────────────
   server.on("/api/temperature", HTTP_ANY, [](AsyncWebServerRequest *request) {
@@ -2674,7 +2700,7 @@ void setupWebRoutes() {
             }
           }
           if (p->name() == "intensity")
-            P.setIntensity(p->value().toInt());
+            P.setIntensity(boardDisplay::limitIntensity(p->value().toInt()));
 
           finishRequest = true;
         }
@@ -3047,7 +3073,7 @@ void setupWebRoutes() {
       if (keyValue == "intensity") {
         if (p->name() == "intensity") {
           if ((p->value()).toInt() > 0) {
-            intensity = (p->value()).toInt() - 1;
+            intensity = boardDisplay::limitIntensity(p->value().toInt() - 1);
             if (!power) {
               power = true;
               P.displayShutdown(0);

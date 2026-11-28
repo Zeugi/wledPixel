@@ -30,7 +30,7 @@ class FirmwareGuardTests(unittest.TestCase):
                 FakeDevice('unused').verify(path)
 
     def test_correct_platform_and_version(self):
-        for platform in ('ESP8266', 'ESP32'):
+        for platform in ('ESP8266', 'ESP32', 'ESP32-S3'):
             image = b'\xe9headerWLEDPIXEL_PLATFORM_' + platform.encode() + b'\0v4.0-beta.3\0'
             MAINTENANCE.validate_firmware(image, platform, 'v4.0-beta.3')
 
@@ -49,6 +49,29 @@ class FirmwareGuardTests(unittest.TestCase):
             with self.subTest(platform=platform, version=version, image=image):
                 with self.assertRaises(RuntimeError):
                     MAINTENANCE.validate_firmware(image, platform, version)
+
+    def test_s3_marker_is_distinct_from_esp32_and_ota_is_disabled(self):
+        image = b'\xe9WLEDPIXEL_PLATFORM_ESP32-S3\0v4.1.1\0'
+        for platform in ('ESP8266', 'ESP32'):
+            with self.subTest(platform=platform):
+                with self.assertRaisesRegex(RuntimeError, 'does not match'):
+                    MAINTENANCE.validate_firmware(image, platform, 'v4.1.1')
+        with self.assertRaisesRegex(RuntimeError, 'does not match'):
+            MAINTENANCE.validate_firmware(
+                image + b'WLEDPIXEL_PLATFORM_ESP32\0', 'ESP32-S3', 'v4.1.1')
+
+        class FakeDevice(MAINTENANCE.Device):
+            def request(self, *args, **kwargs):
+                return {'platform': 'ESP32-S3'}
+
+            def multipart(self, *args, **kwargs):
+                raise AssertionError('S3 must never start OTA')
+
+        with TemporaryDirectory() as directory:
+            binary = Path(directory) / 's3.bin'
+            binary.write_bytes(image)
+            with self.assertRaisesRegex(RuntimeError, 'OTA is disabled'):
+                FakeDevice('unused', 'v4.1.1').flash(binary)
 
     def test_rejected_image_never_starts_ota(self):
         class FakeDevice(MAINTENANCE.Device):

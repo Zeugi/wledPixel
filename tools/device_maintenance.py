@@ -23,11 +23,16 @@ def equivalent(a, b):
     return a == b
 
 def validate_firmware(data, platform, version):
-    if platform not in ('ESP8266', 'ESP32'):
+    platforms = ('ESP8266', 'ESP32', 'ESP32-S3')
+    if platform not in platforms:
         raise RuntimeError('Device did not report a supported platform')
-    marker = ('WLEDPIXEL_PLATFORM_' + platform).encode()
-    other = b'WLEDPIXEL_PLATFORM_ESP32' if platform == 'ESP8266' else b'WLEDPIXEL_PLATFORM_ESP8266'
-    if not data or data[0] != 0xE9 or marker not in data or other in data:
+    markers = {name: ('WLEDPIXEL_PLATFORM_' + name).encode() for name in platforms}
+    marker = markers[platform] + b'\0'
+    wrong_marker = any(
+        (candidate + b'\0' if marker.startswith(candidate) else candidate) in data
+        for name, candidate in markers.items() if name != platform
+    )
+    if not data or data[0] != 0xE9 or marker not in data or wrong_marker:
         raise RuntimeError('Firmware image does not match device platform ' + platform)
     if not version or version.encode() + b'\0' not in data:
         raise RuntimeError('Firmware image does not contain the requested --version')
@@ -106,6 +111,8 @@ class Device:
         if not self.version:
             raise RuntimeError('--version is required for OTA verification')
         platform = self.request('/api/service-settings').get('platform')
+        if platform == 'ESP32-S3':
+            raise RuntimeError('OTA is disabled for ESP32-S3')
         validate_firmware(data, platform, self.version)
         count = math.ceil(len(data)/10240)
         for i in range(count):
@@ -156,6 +163,9 @@ def profile_tests(device, backup_path):
     backup = json.loads(Path(backup_path).read_text())
     device.verify(backup_path)
     runtime = device.request('/api/hil/status')
+    xiao = runtime.get('platform') == 'ESP32-S3'
+    applied_intensity = 6 if xiao else 7
+    scheduled_intensity = 4 if xiao else 6
     Path(backup_path).with_name('runtime-before-tests.json').write_text(json.dumps(runtime))
     idx, token = 3, secrets.token_hex(10)
     original = device.request('/api/scheduler/profile?idx=3')
@@ -207,21 +217,21 @@ def profile_tests(device, backup_path):
             time.sleep(3)
             status = device.request('/api/hil/status')
             metadata = device.request('/api/scheduler/meta')
-            if status['intensity'] == 7 and metadata['lastActiveProfile'] == 3: break
+            if status['intensity'] == applied_intensity and metadata['lastActiveProfile'] == 3: break
         else:
             raise RuntimeError('Apply Now did not finish: intensity=' + str(status['intensity']) +
                                ', active profile=' + str(metadata['lastActiveProfile']))
-        print('PASS Apply Now changes intensity to 7', flush=True)
+        print(f'PASS Apply Now changes intensity to {applied_intensity}', flush=True)
         device.request('/api/reboot', {})
         device.ready()
         assert device.request('/api/scheduler/meta')['lastActiveProfile'] == idx
-        assert device.request('/api/hil/status')['intensity'] == 7
+        assert device.request('/api/hil/status')['intensity'] == applied_intensity
         print('PASS applied profile and ON AIR identity survive reboot with scheduling disabled', flush=True)
 
         token = secrets.token_hex(10)
         device.request('/api/scheduler/edit?idx=3', {}, token)
         device.request('/api/config', {'key':'cronProfile','idx':3,'enabled':'true','minute':255,'hour':255,
-                                      'intensity':6}, token)
+                                      'intensity':scheduled_intensity}, token)
         device.settled()
         device.request('/api/scheduler/enabled?enabled=1', {})
         metadata = device.request('/api/scheduler/meta')
@@ -229,7 +239,7 @@ def profile_tests(device, backup_path):
         deadline = time.monotonic() + 80
         while time.monotonic() < deadline:
             time.sleep(3)
-            if device.request('/api/hil/status')['intensity'] == 6: break
+            if device.request('/api/hil/status')['intensity'] == scheduled_intensity: break
         else: raise RuntimeError('Scheduled profile did not run at the next minute boundary')
         print('PASS real NTP scheduler applies profile at minute boundary', flush=True)
         device.request('/api/scheduler/enabled?enabled=0', {})

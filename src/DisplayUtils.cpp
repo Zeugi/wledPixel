@@ -1230,7 +1230,7 @@ void wifiApWelcomeMessage(AsyncWiFiManager *wifiManager) {
   Serial.println(F("AP Callback Triggered"));
   P.displayClear();
   P.setTextAlignment(0, PA_CENTER);
-  P.setIntensity(7);
+  P.setIntensity(boardDisplay::bootIntensity);
   P.setSpeed(0, 100);
   P.print(F("AP Mode"));
   P.displayAnimate();

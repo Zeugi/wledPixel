@@ -37,7 +37,7 @@ void setup() {
   P.setZone(0, zones[0].begin, zones[0].end);
   P.displayClear();
   P.setTextAlignment(0, PA_CENTER);
-  P.setIntensity(7);
+  P.setIntensity(boardDisplay::bootIntensity);
   P.setSpeed(0, 100);
   P.print(F("Boot"));
   P.displayAnimate();
@@ -136,6 +136,7 @@ void setup() {
   // Start webserver
   server.begin();
 
+#if !defined(WLED_OTA_DISABLED)
   // Start ArduinoOTA
   ArduinoOTA.setHostname(MQTTGlobalPrefix.c_str());
   ArduinoOTA.onStart([]() {
@@ -168,6 +169,7 @@ void setup() {
       Serial.println(F("End Failed"));
   });
   ArduinoOTA.begin();
+#endif
 
   // Start ds18b20
   sensors.begin();
@@ -177,8 +179,14 @@ void setup() {
   P.begin(zoneNumbers);
   for (uint8_t n = 0; n < zoneNumbers; n++) {
     P.setZone(n, zones[n].begin, zones[n].end);
+#if !defined(WLED_XIAO_SAFE_DISPLAY)
     P.setIntensity(n, intensity);
+#endif
   }
+#if defined(WLED_XIAO_SAFE_DISPLAY)
+  allTestsFinish = true;
+  initConfig = true;
+#endif
   Serial.printf_P(PSTR("[OTA] Platform marker: %s\n"), PLATFORM_MARKER);
   Serial.println(F("Setup complete, entering loop"));
 }
@@ -297,7 +305,9 @@ void loop() {
   }
 
   // Handle OTA updates
+#if !defined(WLED_OTA_DISABLED)
   ArduinoOTA.handle();
+#endif
 
   // HIL display commands are queued by async HTTP callbacks and applied here,
   // on the same execution path as normal Parola rendering.

@@ -254,7 +254,7 @@ void setupHilTestRoutes() {
               char body[512];
               const String ip = WiFi.localIP().toString();
 #if defined(ESP8266)
-              const char *platform = "ESP8266";
+              const char *platform = WLED_PLATFORM_NAME;
               snprintf(
                   body, sizeof(body),
                   "{\"hil\":true,\"build\":\"%s\",\"platform\":\"%s\","
@@ -279,7 +279,7 @@ void setupHilTestRoutes() {
                   holdActive ? "true" : "false",
                   patternPending ? "true" : "false");
 #else
-              const char *platform = "ESP32";
+              const char *platform = WLED_PLATFORM_NAME;
               snprintf(
                   body, sizeof(body),
                   "{\"hil\":true,\"build\":\"%s\",\"platform\":\"%s\","

@@ -1,3 +1,4 @@
+#include "BoardConfig.h"
 #include "DisplayRotation.h"
 #include "DisplaySnapshot.h"
 #include <MD_MAX72xx.h>
@@ -116,6 +117,55 @@ void exerciseDriver(bool hardwareSpi, uint8_t modules) {
   checkFrame(matrix, false);
 }
 
+void exerciseDisplaySafety() {
+  displayRotation::moduleCount = 16;
+  displayRotation::flipped = false;
+  MD_MAX72XX matrix(MD_MAX72XX::FC16_HW, WLED_DISPLAY_DIN, WLED_DISPLAY_CLK,
+                   WLED_DISPLAY_CS, 16);
+  displayTest::highestIntensity = 0;
+  displayTest::hardwareTestEnabled = false;
+  check(matrix.begin(), "safety test driver init failed");
+  check(displayTest::highestIntensity == boardDisplay::bootIntensity,
+        "driver exceeded the boot intensity during initialization");
+  check(!displayTest::hardwareTestEnabled, "driver enabled display test during initialization");
+
+#if defined(WLED_XIAO_SAFE_DISPLAY)
+  static_assert(boardDisplay::bootIntensity == 0, "wrong boot brightness");
+  static_assert(boardDisplay::defaultIntensity == 2, "wrong default brightness");
+  static_assert(boardDisplay::limitIntensity(-1) == 0, "negative brightness wrapped");
+  static_assert(boardDisplay::limitIntensity(256) == 5, "oversized brightness wrapped");
+  static_assert(WLED_DISPLAY_DIN == 9 && WLED_DISPLAY_CLK == 7 &&
+                WLED_DISPLAY_CS == 44 && WLED_ONEWIRE_PIN == 4, "wrong XIAO pins");
+  constexpr uint8_t requestedIntensity = 5;
+  constexpr uint8_t displayTestValue = 0;
+#else
+  constexpr uint8_t requestedIntensity = 15;
+  constexpr uint8_t displayTestValue = 1;
+#endif
+
+  for (uint8_t device = 0; device < 16; ++device) {
+    check(displayTest::registers[device][10] == boardDisplay::bootIntensity,
+          "driver boot intensity incorrect");
+    check(displayTest::registers[device][15] == 0, "display test enabled at boot");
+    for (uint8_t row = 1; row <= 8; ++row)
+      check(displayTest::registers[device][row] == 0, "driver boot frame not blank");
+  }
+
+  matrix.control(MD_MAX72XX::INTENSITY, 15);
+  matrix.control(MD_MAX72XX::TEST, MD_MAX72XX::ON);
+  for (uint8_t col = 0; col < 128; ++col)
+    matrix.setColumn(col, 0xff);
+  check(displayTest::highestIntensity == requestedIntensity, "driver exceeded the intensity cap");
+  check(displayTest::hardwareTestEnabled == bool(displayTestValue),
+        "driver sent an unexpected hardware-test command");
+  for (uint8_t device = 0; device < 16; ++device) {
+    check(displayTest::registers[device][10] == requestedIntensity,
+          "display intensity register incorrect after direct request and full frame");
+    check(displayTest::registers[device][15] == displayTestValue,
+          "display-test register policy not applied");
+  }
+}
+
 void exerciseSnapshot() {
   MD_MAX72XX matrix(MD_MAX72XX::FC16_HW, 5, 16);
   check(matrix.begin(), "snapshot driver init failed");
@@ -210,6 +260,7 @@ int main() {
     }
     exercisePixelFont();
     exerciseSnapshot();
+    exerciseDisplaySafety();
     std::cout << "PASS display rotation: real MAX72XX driver, hardware/software SPI, "
                  "pixels, partial updates, control packets, 3D font, snapshots and unchanged logical frame\n";
   } catch (const std::exception &error) {

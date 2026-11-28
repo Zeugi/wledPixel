@@ -4,10 +4,11 @@
 // ──────────────────────────────────────────────────────────────
 Preferences preferences;
 WiFiClient mqttEspClient;
-OneWire oneWire(oneWireBus);
+OneWire oneWire(WLED_ONEWIRE_PIN);
 DallasTemperature sensors(&oneWire);
 uint8_t MAX_DEVICES = 16;
-MD_Parola P = MD_Parola(HARDWARE_TYPE, DATA_PIN, CLK_PIN, CS_PIN, MAX_DEVICES);
+MD_Parola P(HARDWARE_TYPE, WLED_DISPLAY_DIN, WLED_DISPLAY_CLK,
+            WLED_DISPLAY_CS, MAX_DEVICES);
 PubSubClient mqttClient(mqttEspClient);
 AsyncWebServer server(80);
 DNSServer dns;
@@ -28,12 +29,8 @@ String restoreJsonBuffer = "";
 const char *firmwareVer = "v4.1.1";
 // Platform marker embedded in binary — used for OTA platform validation
 // DO NOT REMOVE: this string is scanned in the binary during OTA upload
-#if defined(ESP8266)
 const char PLATFORM_MARKER[] __attribute__((used)) =
-    "WLEDPIXEL_PLATFORM_ESP8266";
-#elif defined(ESP32)
-const char PLATFORM_MARKER[] __attribute__((used)) = "WLEDPIXEL_PLATFORM_ESP32";
-#endif
+    "WLEDPIXEL_PLATFORM_" WLED_PLATFORM_NAME;
 int nLoop = 0;
 bool restartESP = false;
 bool allTestsFinish = false;
@@ -299,7 +296,7 @@ ZoneData zones[] = {
 };
 
 uint8_t zoneNumbers = 1;
-uint8_t intensity = 7;
+uint8_t intensity = boardDisplay::defaultIntensity;
 bool power = true;
 bool displayWakePending = false;
 bool disableServiceMessages = false;
